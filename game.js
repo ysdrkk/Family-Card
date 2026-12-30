@@ -169,11 +169,7 @@ function action(p, a) {
     publish();
 }
 function snapshot(p) { return { hand: s.hands[p], counts: s.hands.map(h => h.length), scores: s.scores, round: s.round, turn: s.turn, color: s.color, top: discardTop(), remaining: s.deck.length, drawn: s.turn === p ? s.drawn : null, danger: s.danger, challenge: !!s.challenge, winner: s.winner, over: s.over, log: s.log, dir: s.dir, uno: !!s.uno[p] }; }
-function publish() { var _a; view = snapshot(0); render(); if (mode === 'host')
-    for (const [p, q] of peers)
-        if (((_a = q.ch) === null || _a === void 0 ? void 0 : _a.readyState) === 'open')
-            q.ch.send(JSON.stringify({ type: 'state', data: Object.assign(Object.assign({}, snapshot(p)), { humans, me: p }) })); clearTimeout(timer); if (!broken && s.winner === null && s.turn >= humans)
-    timer = setTimeout(cpu, 850); }
+function publish() { view = snapshot(0); render(); if(mode === 'host') pushViews(); clearTimeout(timer); if (!broken && s.winner === null && s.turn >= humans) timer = setTimeout(cpu,850); }
 function cpu() { if (!s || s.winner !== null || s.turn < humans || broken)
     return; let p = s.turn; if (s.danger !== null && s.danger !== p) {
     action(p, { t: 'catch' });
@@ -191,13 +187,7 @@ function cpu() { if (!s || s.winner !== null || s.turn < humans || broken)
 }
 else
     action(p, { t: s.drawn === null ? 'draw' : 'pass' }); }
-function send(a) { var _a; if (broken)
-    return; if (mode === 'guest') {
-    if (((_a = guestPeer === null || guestPeer === void 0 ? void 0 : guestPeer.ch) === null || _a === void 0 ? void 0 : _a.readyState) === 'open')
-        guestPeer.ch.send(JSON.stringify({ type: 'action', data: a }));
-}
-else
-    action(0, a); }
+function send(a) { if(broken)return; if(mode==='guest') guestAction(a); else action(0,a); }
 function card(c, click) { let b = document.createElement(click ? 'button' : 'div'); b.className = 'card ' + c.c; let t = document.createElement('span'); t.textContent = labels[c.v] || c.v; b.appendChild(t); if (click)
     b.onclick = click; return b; }
 function render() { let v = view; if (!v)
@@ -222,118 +212,26 @@ $('nochallenge').onclick = () => send({ t: 'challenge', y: false });
 $('next').onclick = () => start(s.hands.length, s.over ? null : s);
 document.querySelectorAll('[data-color]').forEach(b => b.onclick = () => { if (pending !== null)
     send({ t: 'play', id: pending, color: b.dataset.color }); });
-$('exit').onclick = () => { clearTimeout(timer); for (const q of peers.values())
-    q.pc.close(); guestPeer === null || guestPeer === void 0 ? void 0 : guestPeer.pc.close(); location.reload(); };
-function connStatus(t) { $('connstatus').textContent = t; }
-function lobby() { const ready = [...peers.values()].filter(q => { var _a; return ((_a = q.ch) === null || _a === void 0 ? void 0 : _a.readyState) === 'open'; }).length; $('roomstatus').textContent = `接続済み ${ready + 1} / ${humans} 人（CPU ${total - humans} 人）`; $('begin').disabled = ready !== humans - 1 || broken; $('invite').disabled = slot >= humans - 1 || [...peers.values()].some(q => { var _a; return ((_a = q.ch) === null || _a === void 0 ? void 0 : _a.readyState) !== 'open'; }); }
-function lost(q) { var _a; if (!q.opened)
-    return; broken = true; clearTimeout(timer); connStatus('通信が切れました。ページを再読み込みしてやり直してください。'); $('log').textContent = '通信が切れました。終了して再接続してください。'; if (mode === 'host')
-    for (const x of peers.values())
-        if (((_a = x.ch) === null || _a === void 0 ? void 0 : _a.readyState) === 'open')
-            x.ch.send(JSON.stringify({ type: 'stop' })); }
-function makePeer(p) { const q = { p, pc: new RTCPeerConnection({ iceServers: [] }), ch: null, opened: false }; q.pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(q.pc.connectionState))
-    lost(q); }; q.pc.ondatachannel = e => channel(q, e.channel); return q; }
-function channel(q, ch) { q.ch = ch; ch.onopen = () => { q.opened = true; if (role === 'host') {
-    connStatus('プレイヤー' + (q.p + 1) + ' 接続完了');
-    lobby();
-}
-else
-    connStatus('接続完了。親がゲームを開始するまでお待ちください。'); }; ch.onclose = () => lost(q); ch.onmessage = e => { try {
-    const m = JSON.parse(e.data);
-    if (role === 'host' && m.type === 'action' && s && !broken && m.data && typeof m.data.t === 'string')
-        action(q.p, m.data);
-    if (role === 'guest' && m.type === 'state' && !broken) {
-        view = m.data;
-        humans = view.humans;
-        me = view.me;
-        render();
-    }
-    if (m.type === 'stop' && role === 'guest')
-        lost(q);
-}
-catch (err) {
-    console.error(err);
-} }; }
-function gathering(pc) {
-    return __awaiter(this, void 0, void 0, function* () { if (pc.iceGatheringState === 'complete')
-        return; yield new Promise(resolve => { const done = () => { pc.removeEventListener('icegatheringstatechange', check); clearTimeout(t); resolve(); }, check = () => { if (pc.iceGatheringState === 'complete')
-        done(); }, t = setTimeout(done, 7000); pc.addEventListener('icegatheringstatechange', check); }); });
-}
-function encode(o) { return btoa(JSON.stringify(o)); }
-function decode(t) { return JSON.parse(atob(t.trim())); }
-function output(q) {
-    return __awaiter(this, void 0, void 0, function* () { yield gathering(q.pc); $('out').value = encode({ slot: q.p, desc: { type: q.pc.localDescription.type, sdp: q.pc.localDescription.sdp } }); });
-}
-function init(r) { role = r; $('resetLobby').hidden = false; $('connect').hidden = false; $('host').disabled = true; $('join').disabled = true; $('solo').disabled = true; $('humanCount').disabled = true; $('totalCount').disabled = true; }
-$('host').onclick = () => { humans = Number($('humanCount').value); total = Number($('totalCount').value); if (humans > total) {
-    alert('合計人数は人間の人数以上にしてください');
-    return;
-} init('host'); mode = 'host'; $('hostcontrols').hidden = false; connStatus('招待コードを作成し、1人ずつ接続してください。'); $('accept').disabled = true; lobby(); };
-$('invite').onclick = () => __awaiter(void 0, void 0, void 0, function* () { try {
-    $('invite').disabled = true;
-    slot++;
-    const q = makePeer(slot);
-    peers.set(slot, q);
-    channel(q, q.pc.createDataChannel('family'));
-    $('in').value = '';
-    $('out').value = '';
-    $('accept').disabled = true;
-    connStatus('招待コードを作成中…');
-    yield q.pc.setLocalDescription(yield q.pc.createOffer());
-    yield output(q);
-    $('accept').disabled = false;
-    $('accept').textContent = '返信コードで接続';
-    connStatus('プレイヤー' + (slot + 1) + ' にコードを送って、返信コードを下に貼ってください。');
-}
-catch (e) {
-    connStatus('エラー：' + e.message + '。再読み込みしてください。');
-} });
-$('join').onclick = () => { init('guest'); mode = 'guest'; connStatus('親から受け取った招待コードを貼ってください。'); $('accept').textContent = '返信コードを作る'; };
-$('accept').onclick = () => __awaiter(void 0, void 0, void 0, function* () { try {
-    const d = decode($('in').value);
-    if (!Number.isInteger(d.slot) || d.slot < 1 || d.slot > 9)
-        throw Error('コードが不正です');
-    if (role === 'host') {
-        if (d.slot !== slot || d.desc.type !== 'answer')
-            throw Error('招待した相手の返信コードを貼ってください');
-        const q = peers.get(slot);
-        yield q.pc.setRemoteDescription(d.desc);
-        $('accept').disabled = true;
-        connStatus('接続待ち…');
-    }
-    else {
-        if (d.desc.type !== 'offer')
-            throw Error('招待コードを貼ってください');
-        guestPeer === null || guestPeer === void 0 ? void 0 : guestPeer.pc.close();
-        const q = guestPeer = makePeer(d.slot);
-        yield q.pc.setRemoteDescription(d.desc);
-        yield q.pc.setLocalDescription(yield q.pc.createAnswer());
-        yield output(q);
-        $('accept').disabled = true;
-        connStatus('返信コードを親に送ってください。');
-    }
-}
-catch (e) {
-    connStatus('接続エラー：' + e.message);
-} });
-$('begin').onclick = () => { if ([...peers.values()].filter(q => { var _a; return ((_a = q.ch) === null || _a === void 0 ? void 0 : _a.readyState) === 'open'; }).length === humans - 1 && !broken) {
-    me = 0;
-    start(total);
-} };
-$('copy').onclick = () => __awaiter(void 0, void 0, void 0, function* () { try {
-    yield navigator.clipboard.writeText($('out').value);
-    connStatus('コピーしました。相手に送ってください。');
-}
-catch (_a) {
-    $('out').select();
-    connStatus('選択したコードを手動でコピーしてください。');
-} });
-$('share').onclick = () => __awaiter(void 0, void 0, void 0, function* () { try {
-    yield navigator.share({ text: $('out').value });
-}
-catch (_a) { } });
-$('resetLobby').onclick = () => { for (const q of peers.values())
-    q.pc.close(); guestPeer === null || guestPeer === void 0 ? void 0 : guestPeer.pc.close(); location.reload(); };
-$('bootStatus').textContent = '準備完了 · Ver.2.4';
-if ('serviceWorker' in navigator)
-    navigator.serviceWorker.register('sw.js?v=24').catch(console.warn);
+$('exit').onclick = leave;
+// Firebase REST transport, without modern SDK or WebRTC.
+var account=null, authPending=null, room='', roster=[], pollTimer=null, stopped=false, sending=false, lastView='', revision=0, writeQueue=Promise.resolve(), active=false, errors=0;
+function connStatus(t){$('connstatus').textContent=t; if(active && errors) $('log').textContent=t;}
+function request(url,method,body,form){var opts={method:method,cache:'no-store'};if(body!==undefined){opts.headers={'Content-Type':form?'application/x-www-form-urlencoded':'application/json'};opts.body=form?body:JSON.stringify(body);}return fetch(url,opts).then(function(r){return r.text().then(function(t){var x;try{x=JSON.parse(t);}catch(e){throw Error('通信応答が不正です');}if(!r.ok)throw Error((x&&x.error&&(x.error.message||x.error))||('HTTP '+r.status));return x;});});}
+function token(){if(account&&Date.now()<account.until)return Promise.resolve(account);if(authPending)return authPending;var cfg=window.FC_CONFIG;if(!cfg||!cfg.apiKey||!/^https:\/\/[^/]+\.(firebaseio\.com|firebasedatabase\.app)\/?$/.test(cfg.databaseURL))return Promise.reject(Error('Firebaseの設定がまだです。説明書を確認してください。'));var p=account?request('https://securetoken.googleapis.com/v1/token?key='+encodeURIComponent(cfg.apiKey),'POST','grant_type=refresh_token&refresh_token='+encodeURIComponent(account.refresh),true):request('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key='+encodeURIComponent(cfg.apiKey),'POST',{returnSecureToken:true});authPending=p.then(function(x){account={uid:x.localId||x.user_id,token:x.idToken||x.id_token,refresh:x.refreshToken||x.refresh_token,until:Date.now()+Number(x.expiresIn||x.expires_in)*1000-60000};authPending=null;return account;},function(e){authPending=null;throw e;});return authPending;}
+function db(path,method,value){return token().then(function(a){return request(window.FC_CONFIG.databaseURL.replace(/\/$/,'')+'/rooms/'+room+(path?'/'+path:'')+'.json?auth='+encodeURIComponent(a.token),method||'GET',value);});}
+function lock(r){role=r;mode=r;$('connect').hidden=false;$('hostcontrols').hidden=r!=='host';$('joincontrols').hidden=r!=='guest';['host','join','solo','humanCount','totalCount'].forEach(function(id){$(id).disabled=true;});}
+function unlock(){role='';mode='solo';$('connect').hidden=true;['host','join','solo','humanCount','totalCount'].forEach(function(id){$(id).disabled=false;});}
+function leave(){stopped=true;clearTimeout(timer);clearTimeout(pollTimer);if(mode==='host'&&room){db('','DELETE').then(function(){location.reload();},function(){location.reload();});}else if(mode==='guest'&&room&&account&&!active){db('members/'+account.uid,'DELETE').then(function(){location.reload();},function(){location.reload();});}else location.reload();}
+$('resetLobby').onclick=leave;
+function fail(e){errors++;connStatus('通信エラー: '+e.message);}
+function newRoom(attempt){var bytes=new Uint32Array(1);crypto.getRandomValues(bytes);room=String(100000+bytes[0]%900000);return db('meta','PUT',{host:account.uid,humans:humans,total:total,created:{'.sv':'timestamp'},started:false}).catch(function(e){if(attempt<3&&/permission/i.test(e.message))return newRoom(attempt+1);throw e;});}
+$('host').onclick=function(){humans=Number($('humanCount').value);total=Number($('totalCount').value);if(humans>total){alert('合計人数は人間の人数以上にしてください');return;}lock('host');connStatus('部屋を作成中…');token().then(function(){return newRoom(0);}).then(function(){roster=[account.uid];$('roomnumber').textContent=room;connStatus('番号を家族に伝えてください。');poll();},function(e){unlock();$('bootStatus').textContent='通信エラー: '+e.message;});};
+$('join').onclick=function(){lock('guest');connStatus('親の6桁の部屋番号を入力してください。');};
+$('accept').onclick=function(){var n=$('roominput').value.trim();if(!/^\d{6}$/.test(n)){connStatus('6桁の数字を入力してください。');return;}room=n;$('accept').disabled=true;connStatus('参加中…');db('meta').then(function(m){if(!m||m.started||Date.now()-m.created>14400000)throw Error('部屋がないか、すでに開始しています');return db('members/'+account.uid,'PUT',true);}).then(function(){connStatus('参加申請済み。親が開始するまでお待ちください。');poll();},function(e){$('accept').disabled=false;connStatus('参加できません: '+e.message);});};
+function schedule(){if(!stopped)pollTimer=setTimeout(poll,active?1000:1500);}
+function poll(){if(stopped)return;var job;if(mode==='host'){job=active?db('actions').then(function(all){var chain=Promise.resolve();roster.slice(1).forEach(function(uid,i){if(all&&typeof all[uid]==='string'){chain=chain.then(function(){return db('actions/'+uid,'DELETE').then(function(){var a;try{a=JSON.parse(all[uid]);}catch(e){return;}var old=revision;if(a.rev===revision&&a.data&&typeof a.data.t==='string')action(i+1,a.data);if(old===revision)pushViews();});});}});return chain;}):db('members').then(function(m){roster=[account.uid].concat(Object.keys(m||{}).filter(function(uid){return uid!==account.uid;}).sort());$('roomstatus').textContent='参加者 '+roster.length+' / '+humans+' 人（CPU '+(total-humans)+' 人）';$('begin').disabled=roster.length!==humans;});}else{job=db('views/'+account.uid).then(function(raw){if(typeof raw==='string'&&raw!==lastView){lastView=raw;view=JSON.parse(raw);revision=view.rev;humans=view.humans;me=view.me;active=true;sending=false;render();}else if(!active){connStatus('参加済み。親が開始するまでお待ちください。');}});}job.then(function(){errors=0;schedule();},function(e){fail(e);schedule();});}
+$('begin').onclick=function(){if(roster.length!==humans||active)return;$('begin').disabled=true;clearTimeout(pollTimer);db('meta/started','PUT',true).then(function(){return db('members').then(function(m){roster=[account.uid].concat(Object.keys(m||{}).filter(function(uid){return uid!==account.uid;}).sort());if(roster.length!==humans){return db('meta/started','PUT',false).then(function(){connStatus('参加人数が一致しません。');poll();});}active=true;me=0;start(total);poll();});}).catch(function(e){fail(e);poll();});};
+function pushViews(){revision++;var patch={};roster.slice(1).forEach(function(uid,i){var p=i+1;patch[uid]=JSON.stringify(Object.assign(snapshot(p),{humans:humans,me:p,rev:revision}));});writeQueue=writeQueue.catch(function(){}).then(function(){return db('views','PATCH',patch);}).catch(function(e){fail(e);});}
+function guestAction(a){if(sending)return;sending=true;db('actions/'+account.uid,'PUT',JSON.stringify({rev:revision,data:a})).then(function(){setTimeout(function(){sending=false;},3000);},function(e){sending=false;fail(e);});}
+$('bootStatus').textContent='準備完了 · Ver.2.5';
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=25').catch(function(){});
