@@ -334,6 +334,6 @@ $('share').onclick = () => __awaiter(void 0, void 0, void 0, function* () { try 
 catch (_a) { } });
 $('resetLobby').onclick = () => { for (const q of peers.values())
     q.pc.close(); guestPeer === null || guestPeer === void 0 ? void 0 : guestPeer.pc.close(); location.reload(); };
-$('bootStatus').textContent = '準備完了 · Ver.2.3';
+$('bootStatus').textContent = '準備完了 · Ver.2.4';
 if ('serviceWorker' in navigator)
-    navigator.serviceWorker.register('sw.js?v=23').catch(console.warn);
+    navigator.serviceWorker.register('sw.js?v=24').catch(console.warn);
